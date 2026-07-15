@@ -1,0 +1,13 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div style="text-align: center; margin-top: 50px;">
+    <h1>Kocaeli Üniversitesi Kargo Lojistik Sistemi</h1>
+    <p>Lütfen işlem yapmak istediğiniz paneli seçiniz.</p>
+    
+    <div style="margin-top: 30px;">
+        <a href="/user"><button style="padding: 20px 40px; font-size: 18px; margin: 10px;">👤 Kullanıcı Girişi</button></a>
+        <a href="/admin"><button style="padding: 20px 40px; font-size: 18px; margin: 10px; background-color: #2c3e50;">🛡️ Yönetici Girişi</button></a>
+    </div>
+</div>
+{% endblock %}

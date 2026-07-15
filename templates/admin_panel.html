@@ -1,0 +1,265 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<h1>🛠️ Yönetici Kontrol Paneli</h1>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card" style="border-left: 5px solid #e67e22;">
+            <h3>📂 Senaryo Yönetimi</h3>
+            
+            <div style="display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap;">
+                <button onclick="loadScenario(1)" class="btn-scenario">Senaryo 1</button>
+                <button onclick="loadScenario(2)" class="btn-scenario">Senaryo 2</button>
+                <button onclick="loadScenario(3)" class="btn-scenario">Senaryo 3</button>
+                <button onclick="loadScenario(4)" class="btn-scenario">Senaryo 4</button>
+                <button onclick="resetPool()" style="background-color: #c0392b;">🗑️ Havuzu Sıfırla</button>
+            </div>
+
+            <div style="margin: 15px 0; padding: 15px; background-color: #f9f9f9; border: 1px dashed #ccc; border-radius: 5px;">
+                <h4 style="margin-top:0;">📅 Talep Yönetimi (Tarihli Planlama)</h4>
+                
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                    <div>
+                        <label style="font-size: 12px; font-weight: bold;">Tarih Seç:</label>
+                        <input type="date" id="adminDateFilter" style="padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
+                    </div>
+                    <button onclick="filterRequests()" style="background-color: #f39c12; color: white;">🔍 Talepleri Listele</button>
+                    <button onclick="importFilteredRequests()" style="background-color: #2980b9; color: white;">📥 Seçili Tarihi İşle</button>
+                </div>
+
+                <div id="requestListArea" style="margin-top: 10px; max-height: 200px; overflow-y: auto; display: none; background: white; border: 1px solid #eee;">
+                    <table style="font-size: 13px; width: 100%; margin: 0;">
+                        <thead style="background: #eee;">
+                            <tr>
+                                <th style="padding: 5px;">Kullanıcı</th>
+                                <th style="padding: 5px;">İlçe</th>
+                                <th style="padding: 5px;">Ağırlık</th>
+                                <th style="padding: 5px;">Adet</th>
+                            </tr>
+                        </thead>
+                        <tbody id="requestTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div style="background-color: #f1f2f6; padding: 10px; border-radius: 5px; margin-top: 15px; border: 1px solid #ddd;">
+                <h5 style="margin-top:0; margin-bottom:10px;">⚙️ Parametre Ayarları</h5>
+                <div style="display: flex; gap: 15px;">
+                    <div>
+                        <label style="font-size: 12px;">KM Başı Maliyet (Birim):</label>
+                        <input type="number" id="paramFuel" value="1" style="width: 60px; padding: 5px;">
+                    </div>
+                    <div>
+                        <label style="font-size: 12px;">Kiralama (500kg):</label>
+                        <input type="number" id="paramRentSmall" value="200" style="width: 60px; padding: 5px;">
+                    </div>
+                    <div>
+                        <label style="font-size: 12px;">Kiralama (1000kg+):</label>
+                        <input type="number" id="paramRentLarge" value="350" style="width: 60px; padding: 5px;">
+                    </div>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 10px; align-items: center; margin-top: 15px; border-top: 1px solid #ddd; padding-top: 15px;">
+                <button onclick="calculateRoutesWithParams()" style="background-color: #27ae60; flex: 2; padding: 12px; font-size: 16px;">🚀 Rotayı Hesapla</button>
+                <button onclick="compareScenarios()" style="background-color: #8e44ad; flex: 1;">📊 Tümünü Karşılaştır</button>
+            </div>
+
+            <div style="margin-top: 10px;">
+                <input type="checkbox" id="unlimitedMode">
+                <label for="unlimitedMode" style="font-weight: bold; cursor: pointer;">Sınırsız Araç Modu (Gerekirse Kirala)</label>
+            </div>
+            <p id="scenarioInfo" style="margin-top: 10px; color: green; font-weight: bold; min-height: 20px;"></p>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <h3>📍 Manuel Rota Testi</h3>
+            <select id="startPoint" class="full-width mb-2"></select>
+            <select id="endPoint" class="full-width mb-2"></select>
+            <div style="display:flex; gap:5px;">
+                <button onclick="testRoute()" style="flex:1; background-color: #3498db;">Çiz</button>
+                <button onclick="clearMap()" style="flex:1; background-color: #95a5a6;">Temizle</button>
+            </div>
+            <div id="routeInfo" class="mt-2 small-text"></div>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="border-left: 5px solid #2980b9;">
+    <h3>➕ Yeni İstasyon Ekle</h3>
+    <div style="display: flex; gap: 15px; align-items: flex-end;">
+        <div>
+            <label>İstasyon Adı</label>
+            <input type="text" id="newStName" placeholder="Örn: Yeniköy">
+        </div>
+        <div>
+            <label>Enlem (Lat)</label>
+            <input type="number" id="newStLat" placeholder="40.xxxx" step="0.0001">
+        </div>
+        <div>
+            <label>Boylam (Lng)</label>
+            <input type="number" id="newStLng" placeholder="29.xxxx" step="0.0001">
+        </div>
+        <button onclick="addNewStation()" style="background-color: #2980b9;">Ekle</button>
+    </div>
+</div>
+
+<div id="comparisonArea" class="card" style="display:none; border-left: 5px solid #8e44ad;">
+    <h3>📊 Senaryo Karşılaştırma Tablosu</h3>
+    <table id="compTable">
+        <thead>
+            <tr><th>Senaryo</th><th>Toplam Kargo</th><th>Toplam Ağırlık</th><th>Araç Sayısı</th><th>Toplam Maliyet</th></tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h3>Canlı Araç Rotaları</h3>
+    <div id="map"></div>
+</div>
+
+<div class="card">
+    <h3>Araç & Maliyet Durumu</h3>
+    <table id="resultTable">
+        <thead>
+            <tr>
+                <th>Araç ID</th>
+                <th>Kapasite</th>
+                <th>Yüklenen / Doluluk</th>
+                <th>Mesafe / Maliyet</th>
+                <th>Araç İçeriği (İlçeler)</th>
+            </tr>
+        </thead>
+        <tbody id="statsTable">
+            <tr><td colspan="5" style="text-align:center;">İşlem bekleniyor...</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<style>
+    .btn-scenario { background-color: #7f8c8d; padding: 5px 10px; font-size: 14px; color: white; border: none; border-radius: 4px; cursor: pointer; }
+    .btn-scenario:hover { background-color: #626d6e; }
+    .full-width { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+    .mb-2 { margin-bottom: 10px; }
+    .mt-2 { margin-top: 10px; }
+    .small-text { font-size: 13px; color: #555; }
+    button { border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; color: white; }
+</style>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        if(typeof initMap === 'function') initMap();
+    });
+
+    // --- YENİ EKLENEN: Parametreli Rota Hesaplama ---
+    async function calculateRoutesWithParams() {
+        const unlimited = document.getElementById('unlimitedMode').checked;
+        
+        // Parametreleri kutucuklardan al
+        const fuelVal = document.getElementById('paramFuel').value;
+        const rentSmallVal = document.getElementById('paramRentSmall').value;
+        const rentLargeVal = document.getElementById('paramRentLarge').value;
+
+        const tbody = document.getElementById('statsTable');
+        tbody.innerHTML = '<tr><td colspan="5">Hesaplanıyor (OSRM)...</td></tr>';
+
+        try {
+            // API'ye parametrelerle istek at
+            const res = await fetch('/api/calculate', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ 
+                    unlimited: unlimited,
+                    fuel_cost: fuelVal,
+                    rental_small: rentSmallVal,
+                    rental_large: rentLargeVal
+                })
+            });
+            
+            const json = await res.json();
+            if(json.error) { alert(json.error); return; }
+            
+            // Sonuçları Çiz (main.js içindeki fonksiyonu kullanır)
+            if(typeof drawResults === 'function') {
+                drawResults(json.data);
+            } else {
+                console.error("Hata: drawResults fonksiyonu bulunamadı (main.js yüklenmedi mi?)");
+            }
+
+        } catch(e) {
+            console.error(e);
+            alert("Hesaplama sırasında hata oluştu!");
+        }
+    }
+
+    // --- TARİHLİ YÖNETİM FONKSİYONLARI ---
+    async function filterRequests() {
+        const date = document.getElementById('adminDateFilter').value;
+        if(!date) { alert("Lütfen bir tarih seçin!"); return; }
+
+        const area = document.getElementById('requestListArea');
+        const tbody = document.getElementById('requestTableBody');
+        
+        area.style.display = 'block';
+        tbody.innerHTML = '<tr><td colspan="4">Yükleniyor...</td></tr>';
+
+        try {
+            const res = await fetch(`/api/get_requests_by_date?date=${date}`);
+            const json = await res.json();
+
+            tbody.innerHTML = ''; 
+
+            if(json.data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:red;">Bu tarihte talep bulunamadı.</td></tr>';
+                return;
+            }
+
+            json.data.forEach(req => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${req.user || 'Anonim'}</td>
+                        <td>${req.district}</td>
+                        <td>${req.weight} kg</td>
+                        <td>${req.count} ad.</td>
+                    </tr>
+                `;
+            });
+        } catch(e) {
+            console.error(e);
+            alert("Bağlantı hatası!");
+        }
+    }
+
+    async function importFilteredRequests() {
+        const date = document.getElementById('adminDateFilter').value;
+        if(!date) { alert("Tarih seçilmedi!"); return; }
+
+        if(!confirm(`${date} tarihindeki talepleri havuza aktarıp rota oluşturmak istiyor musun?`)) return;
+
+        try {
+            const res = await fetch('/api/import_requests', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ date: date })
+            });
+
+            const json = await res.json();
+            
+            if(json.status === 'success') {
+                alert(json.message);
+                document.getElementById('scenarioInfo').innerHTML = `✅ ${date} verileri yüklendi. <b>'Rotayı Hesapla'</b> butonuna basın.`;
+                document.getElementById('statsTable').innerHTML = `<tr><td colspan="5">Veriler Hazır. Rota hesaplanmayı bekliyor...</td></tr>`;
+            } else {
+                alert("Hata: " + json.message);
+            }
+        } catch(e) {
+            console.error(e);
+            alert("Sunucu hatası!");
+        }
+    }
+</script>
+{% endblock %}

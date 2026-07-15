@@ -1,0 +1,208 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="row" style="display: flex; gap: 20px; flex-wrap: wrap;">
+    <div style="flex: 1; min-width: 300px;">
+        <div class="card">
+            <h2>📦 Yeni Kargo Talebi Oluştur</h2>
+            <p>Hoşgeldin, <b>{{ user }}</b></p>
+            
+            <form id="cargoForm">
+                <div class="form-group">
+                    <label for="district">Teslimat İstasyonu (İlçe):</label>
+                    <select id="district" name="district" required>
+                        <option value="" disabled selected>Yükleniyor...</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="count">Adet:</label>
+                    <input type="number" id="count" name="count" min="1" placeholder="Örn: 10" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="weight">Ağırlık (kg):</label>
+                    <input type="number" id="weight" name="weight" min="1" placeholder="Örn: 150" required>
+                </div>
+
+                <div class="form-group">
+    <label for="planDate">Teslimat Tarihi:</label>
+    <input type="date" id="planDate" name="planDate" required>
+</div>
+
+                <button type="submit" id="submitBtn" style="width: 100%; padding: 12px; background-color: #27ae60; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px;">Talep Gönder</button>
+            </form>
+            
+            <div id="msg" style="margin-top:15px; padding: 10px; border-radius: 4px; display:none; font-weight: bold;"></div>
+        </div>
+    </div>
+
+    <div style="flex: 1; min-width: 300px;">
+        <div class="card">
+            <h3>📍 Kargom Hangi Araçta?</h3>
+            <p style="font-size:13px; color:#666;">Rota planlaması yapıldıktan sonra, kargonuzun olduğu aracın rotasını buradan görebilirsiniz.</p>
+            
+            <button onclick="showMyRoute()" style="background-color: #3498db; width: 100%; padding: 12px; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px;">🚚 Kargo Aracımı Göster</button>
+            
+            <div id="myRouteInfo" style="margin-top:10px; font-weight:bold;"></div>
+            
+            <div id="userMap" style="height: 400px; width: 100%; border:1px solid #ddd; border-radius: 8px; margin-top:10px; display:none;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 1. KISIM: HARİTA İŞLEMLERİ ---
+    let userMap;
+    
+    function initUserMap() {
+        if(!userMap) {
+            userMap = L.map('userMap').setView([40.7654, 29.9408], 9);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(userMap);
+        }
+    }
+
+   async function showMyRoute() {
+        const infoDiv = document.getElementById('myRouteInfo');
+        const mapDiv = document.getElementById('userMap');
+        
+        infoDiv.innerHTML = "Araçlar aranıyor...";
+        mapDiv.style.display = 'block';
+        
+        initUserMap();
+        setTimeout(() => userMap.invalidateSize(), 200);
+
+        try {
+            // İstasyonları al (Pinler için)
+            const stRes = await fetch('/api/get_stations');
+            const stations = await stRes.json();
+
+            // Rotaları al
+            const res = await fetch('/api/get_my_cargo_route');
+            const data = await res.json();
+            
+            // Haritayı temizle
+            userMap.eachLayer((layer) => { 
+                if(!!layer.toGeoJSON) userMap.removeLayer(layer); 
+            });
+
+            if(data.status === 'success') {
+                let htmlContent = "";
+                const allBounds = [];
+                const colors = ['blue', 'red', 'green', 'purple', 'orange']; // Farklı araçlar farklı renk olsun
+
+                // GELEN LİSTEYİ DÖNGÜYE ALIYORUZ
+                data.routes.forEach((route, index) => {
+                    const color = colors[index % colors.length];
+                    
+                    htmlContent += `<div style="margin-bottom:10px; border-bottom:1px solid #eee; padding-bottom:5px;">
+                        <span style="color:${color}; font-weight:bold;">🚚 ${route.vehicle_id}</span><br>
+                        <span style="font-size:12px; color:#555;">${route.route_text}</span>
+                    </div>`;
+
+                    // Çizgiyi Çiz
+                    if(route.geometry) {
+                        route.geometry.forEach(geo => {
+                            L.geoJSON(geo, {style: {color: color, weight: 5, opacity: 0.7}}).addTo(userMap);
+                        });
+                    }
+
+                    // Pinleri Ekle
+                    const stops = route.route_text.split(' -> ');
+                    stops.forEach(stopName => {
+                        if(stations[stopName]) {
+                            const lat = stations[stopName].lat;
+                            const lng = stations[stopName].lng;
+                            L.marker([lat, lng]).addTo(userMap).bindPopup(`<b>${stopName}</b>`);
+                            allBounds.push([lat, lng]);
+                        }
+                    });
+                });
+
+                infoDiv.innerHTML = htmlContent;
+
+                // Haritayı tüm araçları kapsayacak şekilde ortala
+                if(allBounds.length > 0) {
+                    userMap.fitBounds(allBounds, {padding: [50, 50]});
+                }
+
+            } else if (data.status === 'wait') {
+                infoDiv.innerHTML = `<span style="color:orange">⏳ ${data.message}</span>`;
+            } else {
+                infoDiv.innerHTML = `<span style="color:red">❌ ${data.message}</span>`;
+            }
+        } catch(e) {
+            console.error(e);
+            infoDiv.innerHTML = "<span style='color:red'>Bağlantı hatası!</span>";
+        }
+    }
+
+
+    // --- 2. KISIM: FORM VE İSTASYON YÜKLEME İŞLEMLERİ ---
+    
+    document.addEventListener('DOMContentLoaded', async function() {
+        const select = document.getElementById('district');
+        try {
+            const res = await fetch('/api/get_stations');
+            const stations = await res.json();
+            
+            select.innerHTML = '<option value="" disabled selected>Seçiniz...</option>';
+            Object.keys(stations).sort().forEach(st => {
+                select.add(new Option(st, st));
+            });
+        } catch(e) {
+            console.error("İstasyonlar yüklenemedi", e);
+            select.innerHTML = '<option>Hata: İstasyonlar Yüklenemedi</option>';
+        }
+    });
+
+    // Form Gönderildiğinde (TEK VE DOĞRU OLAN)
+    const form = document.getElementById('cargoForm');
+    form.addEventListener('submit', async function(e) {
+        e.preventDefault(); 
+        
+        const btn = document.getElementById('submitBtn');
+        const msgDiv = document.getElementById('msg');
+        
+        btn.disabled = true;
+        btn.innerText = "Gönderiliyor...";
+        msgDiv.style.display = 'none';
+
+        // --- DÜZELTME BURADA YAPILDI ---
+        const body = {
+            district: document.getElementById('district').value,
+            count: document.getElementById('count').value,
+            weight: document.getElementById('weight').value,
+            date: document.getElementById('planDate').value // <--- Tarih alanı buraya eklendi
+        };
+        
+        try {
+            const res = await fetch('/api/add_cargo', {
+                method:'POST', 
+                headers:{'Content-Type':'application/json'},
+                body: JSON.stringify(body)
+            });
+            const json = await res.json();
+            
+            if(json.status === 'success') {
+                msgDiv.style.display = 'block';
+                msgDiv.style.backgroundColor = '#d4edda';
+                msgDiv.style.color = '#155724';
+                msgDiv.innerText = "✅ " + json.message;
+                form.reset(); 
+            } else {
+                msgDiv.style.display = 'block';
+                msgDiv.style.backgroundColor = '#f8d7da';
+                msgDiv.style.color = '#721c24';
+                msgDiv.innerText = "❌ Hata: " + json.message;
+            }
+        } catch(err) {
+            msgDiv.style.display = 'block';
+            msgDiv.innerText = "❌ Sunucu bağlantı hatası!";
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "Talep Gönder";
+        }
+    });
+</script>
+{% endblock %}
